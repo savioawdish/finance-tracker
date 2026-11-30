@@ -137,6 +137,7 @@
 <nav>
   <span class="nav-brand">💰 Finance Tracker</span>
   <div class="nav-right">
+    <button class="btn btn-sm" id="restoreBtn" onclick="forceRestore()" style="background:var(--card2);border:1px solid var(--border);color:var(--muted);display:none">⟳ Restore</button>
     <div class="sync-status">
       <div class="sync-dot" id="syncDot"></div>
       <span id="syncLabel">synced</span>
@@ -379,17 +380,45 @@ async function loadMonth(month) {
   document.getElementById('loadingOverlay').style.display = 'flex';
   try {
     const data = await apiGet(month);
-    monthData = data || emptyMonth();
-    // Ensure categories array exists
+    if (data) {
+      monthData = data;
+    } else {
+      // API has no data — check all localStorage sources
+      const newKey = localStorage.getItem('ft_' + month);
+      const oldAll = localStorage.getItem('finance_tracker_v2');
+      if (newKey) {
+        monthData = JSON.parse(newKey);
+      } else if (oldAll) {
+        const state = JSON.parse(oldAll);
+        monthData = (state.months && state.months[month]) || emptyMonth();
+      } else {
+        monthData = emptyMonth();
+      }
+    }
     if (!monthData.categories) monthData.categories = [...DEFAULT_CATS];
     setSyncStatus('ok');
   } catch(e) {
-    // Fallback to localStorage
-    const cached = localStorage.getItem('ft_' + month);
-    monthData = cached ? JSON.parse(cached) : emptyMonth();
+    // Network error — try localStorage
+    const newKey = localStorage.getItem('ft_' + month);
+    const oldAll = localStorage.getItem('finance_tracker_v2');
+    if (newKey) {
+      monthData = JSON.parse(newKey);
+    } else if (oldAll) {
+      const state = JSON.parse(oldAll);
+      monthData = (state.months && state.months[month]) || emptyMonth();
+    } else {
+      monthData = emptyMonth();
+    }
+    if (!monthData.categories) monthData.categories = [...DEFAULT_CATS];
     setSyncStatus('err');
   }
   document.getElementById('loadingOverlay').style.display = 'none';
+
+  // Show restore button if old data exists but hasn't been migrated yet
+  const hasOldData = !!localStorage.getItem('finance_tracker_v2');
+  const migrated = !!localStorage.getItem('ft_migrated_v2');
+  document.getElementById('restoreBtn').style.display = (hasOldData && !migrated) ? 'inline-block' : 'none';
+
   render();
 }
 
@@ -660,34 +689,44 @@ function renderCharts(m, totalIncome, totalFixed, totalVar) {
 }
 
 // ── MIGRATE OLD DATA (finance_tracker_v2 localStorage → API) ──────────────────
-async function migrateOldData() {
-  if (localStorage.getItem('ft_migrated_v2')) return; // already done
+async function migrateOldData(force = false) {
+  if (!force && localStorage.getItem('ft_migrated_v2')) return;
   const old = localStorage.getItem('finance_tracker_v2');
   if (!old) return;
   try {
     const state = JSON.parse(old);
     const months = state.months || {};
-    const keys = Object.keys(months);
-    if (!keys.length) return;
-    document.querySelector('#loadingOverlay p').textContent = `Migrating ${keys.length} month(s) of data…`;
+    const keys = Object.keys(months).filter(k => {
+      const d = months[k];
+      return d && ((d.income||[]).length || (d.fixed||[]).length || (d.variable||[]).length);
+    });
+    if (!keys.length) { localStorage.setItem('ft_migrated_v2', '1'); return; }
+    document.getElementById('loadingOverlay').style.display = 'flex';
+    document.querySelector('#loadingOverlay p').textContent = `Restoring ${keys.length} month(s)…`;
+    let allOk = true;
     for (const month of keys) {
       const data = months[month];
-      if (!data) continue;
-      // Only upload if month has actual content
-      const hasData = (data.income||[]).length || (data.fixed||[]).length || (data.variable||[]).length;
-      if (!hasData) continue;
+      if (!data.categories) data.categories = [...DEFAULT_CATS];
+      localStorage.setItem('ft_' + month, JSON.stringify(data));
       try {
         await apiPut(month, data);
-        localStorage.setItem('ft_' + month, JSON.stringify(data));
       } catch(e) {
-        // store locally at minimum
-        localStorage.setItem('ft_' + month, JSON.stringify(data));
+        allOk = false;
+        console.warn('API upload failed for', month, e);
       }
     }
-    localStorage.setItem('ft_migrated_v2', '1');
+    if (allOk) localStorage.setItem('ft_migrated_v2', '1');
+    document.getElementById('loadingOverlay').style.display = 'none';
   } catch(e) {
     console.warn('Migration failed:', e);
+    document.getElementById('loadingOverlay').style.display = 'none';
   }
+}
+
+async function forceRestore() {
+  localStorage.removeItem('ft_migrated_v2');
+  await migrateOldData(true);
+  await loadMonth(currentMonth);
 }
 
 // ── INIT ───────────────────────────────────────────────────────────────────────
