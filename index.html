@@ -382,21 +382,35 @@ async function loadMonth(month) {
     const data = await apiGet(month);
     if (data) {
       monthData = data;
+      setSyncStatus('ok');
     } else {
-      // API has no data — check all localStorage sources
+      // API has no data for this month — check localStorage sources
       const newKey = localStorage.getItem('ft_' + month);
       const oldAll = localStorage.getItem('finance_tracker_v2');
+      let fromLocal = false;
       if (newKey) {
         monthData = JSON.parse(newKey);
+        fromLocal = true;
       } else if (oldAll) {
         const state = JSON.parse(oldAll);
         monthData = (state.months && state.months[month]) || emptyMonth();
+        fromLocal = (state.months && state.months[month]) ? true : false;
       } else {
         monthData = emptyMonth();
       }
+      if (!monthData.categories) monthData.categories = [...DEFAULT_CATS];
+      // If we loaded from local backup, push it to backend so other devices get it
+      if (fromLocal) {
+        setSyncStatus('saving');
+        try {
+          await apiPut(month, monthData);
+          setSyncStatus('ok');
+        } catch(e) { setSyncStatus('err'); }
+      } else {
+        setSyncStatus('ok');
+      }
     }
     if (!monthData.categories) monthData.categories = [...DEFAULT_CATS];
-    setSyncStatus('ok');
   } catch(e) {
     // Network error — try localStorage
     const newKey = localStorage.getItem('ft_' + month);
