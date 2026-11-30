@@ -5,4 +5,4 @@ compatibility_date = "2024-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "finance-tracker-db"
-database_id = "3887c298-e986-45a4-91ac-d7c7a2a32ddb"
+database_id = "abd9493e-225a-4db9-b90f-72010fc3f4d9"
