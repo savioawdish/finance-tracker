@@ -659,11 +659,43 @@ function renderCharts(m, totalIncome, totalFixed, totalVar) {
   });
 }
 
+// ── MIGRATE OLD DATA (finance_tracker_v2 localStorage → API) ──────────────────
+async function migrateOldData() {
+  if (localStorage.getItem('ft_migrated_v2')) return; // already done
+  const old = localStorage.getItem('finance_tracker_v2');
+  if (!old) return;
+  try {
+    const state = JSON.parse(old);
+    const months = state.months || {};
+    const keys = Object.keys(months);
+    if (!keys.length) return;
+    document.querySelector('#loadingOverlay p').textContent = `Migrating ${keys.length} month(s) of data…`;
+    for (const month of keys) {
+      const data = months[month];
+      if (!data) continue;
+      // Only upload if month has actual content
+      const hasData = (data.income||[]).length || (data.fixed||[]).length || (data.variable||[]).length;
+      if (!hasData) continue;
+      try {
+        await apiPut(month, data);
+        localStorage.setItem('ft_' + month, JSON.stringify(data));
+      } catch(e) {
+        // store locally at minimum
+        localStorage.setItem('ft_' + month, JSON.stringify(data));
+      }
+    }
+    localStorage.setItem('ft_migrated_v2', '1');
+  } catch(e) {
+    console.warn('Migration failed:', e);
+  }
+}
+
 // ── INIT ───────────────────────────────────────────────────────────────────────
 (async () => {
   currentMonth = currentMonthKey();
   document.getElementById('var-date').value = new Date().toISOString().slice(0,10);
   buildMonthOptions();
+  await migrateOldData();
   await loadMonth(currentMonth);
 })();
 </script>
