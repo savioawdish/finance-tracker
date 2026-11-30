@@ -17,9 +17,15 @@
   /* NAV */
   nav{background:var(--card);border-bottom:1px solid var(--border);padding:0 24px;display:flex;align-items:center;justify-content:space-between;height:56px;position:sticky;top:0;z-index:100}
   .nav-brand{font-weight:700;font-size:17px;color:var(--accent)}
-  .nav-month{display:flex;align-items:center;gap:8px}
+  .nav-right{display:flex;align-items:center;gap:10px}
   .nav-month select{background:var(--card2);border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:13px;cursor:pointer}
   .iqd-badge{background:var(--card2);border:1px solid var(--border);border-radius:6px;padding:4px 10px;font-size:12px;color:var(--accent);font-weight:700}
+  .sync-status{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px}
+  .sync-dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+  .sync-dot.ok{background:var(--green)}
+  .sync-dot.saving{background:var(--yellow);animation:pulse .8s infinite}
+  .sync-dot.err{background:var(--red)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
 
   /* LAYOUT */
   .container{max-width:1200px;margin:0 auto;padding:24px 16px}
@@ -94,10 +100,6 @@
   .cat-Education{background:#1f2d1f;color:#86efac}
   .cat-Other{background:#2a2a2a;color:#94a3b8}
 
-  /* CURRENCY TOGGLE */
-  .currency-toggle{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
-  .currency-toggle select{background:var(--card2);border:1px solid var(--border);color:var(--text);padding:4px 8px;border-radius:6px;font-size:12px}
-
   /* TOTAL ROW */
   .total-row td{font-weight:700;border-top:2px solid var(--border);background:var(--card2)}
 
@@ -108,6 +110,12 @@
 
   /* MONTH BADGE */
   .month-badge{background:var(--card2);border:1px solid var(--border);border-radius:6px;padding:3px 10px;font-size:12px;color:var(--muted)}
+
+  /* LOADING OVERLAY */
+  #loadingOverlay{position:fixed;inset:0;background:rgba(15,17,23,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:999;gap:12px}
+  .spinner{width:36px;height:36px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #loadingOverlay p{color:var(--muted);font-size:14px}
 
   @media(max-width:600px){
     .kpi-grid{grid-template-columns:1fr 1fr}
@@ -120,10 +128,22 @@
 </head>
 <body>
 
+<!-- Loading -->
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <p>Loading your data…</p>
+</div>
+
 <nav>
   <span class="nav-brand">💰 Finance Tracker</span>
-  <div class="nav-month">
-    <select id="monthSelect" onchange="switchMonth()"></select>
+  <div class="nav-right">
+    <div class="sync-status">
+      <div class="sync-dot" id="syncDot"></div>
+      <span id="syncLabel">synced</span>
+    </div>
+    <div class="nav-month">
+      <select id="monthSelect" onchange="switchMonth()"></select>
+    </div>
     <span class="iqd-badge">IQD</span>
   </div>
 </nav>
@@ -134,17 +154,17 @@
   <div class="kpi-grid">
     <div class="kpi income">
       <div class="kpi-label">Total Income</div>
-      <div class="kpi-value" id="kpiIncome">$0</div>
+      <div class="kpi-value" id="kpiIncome">IQD 0</div>
       <div class="kpi-sub" id="kpiIncomeSub">0 sources</div>
     </div>
     <div class="kpi expense">
       <div class="kpi-label">Total Expenses</div>
-      <div class="kpi-value" id="kpiExpense">$0</div>
+      <div class="kpi-value" id="kpiExpense">IQD 0</div>
       <div class="kpi-sub" id="kpiExpenseSub">0 items</div>
     </div>
     <div class="kpi net">
       <div class="kpi-label">Net Savings</div>
-      <div class="kpi-value" id="kpiNet">$0</div>
+      <div class="kpi-value" id="kpiNet">IQD 0</div>
       <div class="kpi-sub" id="kpiNetSub">this month</div>
     </div>
     <div class="kpi rate">
@@ -168,10 +188,10 @@
 
   <!-- TABS -->
   <div class="tabs">
-    <button class="tab active" onclick="switchTab('income')">Income</button>
-    <button class="tab" onclick="switchTab('fixed')">Fixed Expenses</button>
-    <button class="tab" onclick="switchTab('variable')">Other Expenses</button>
-    <button class="tab" onclick="switchTab('categories')">Categories</button>
+    <button class="tab active" onclick="switchTab('income',this)">Income</button>
+    <button class="tab" onclick="switchTab('fixed',this)">Fixed Expenses</button>
+    <button class="tab" onclick="switchTab('variable',this)">Other Expenses</button>
+    <button class="tab" onclick="switchTab('categories',this)">Categories</button>
   </div>
 
   <!-- INCOME TAB -->
@@ -308,78 +328,114 @@
 </div>
 
 <script>
+// ── CONFIG ─────────────────────────────────────────────────────────────────────
+const API_BASE = 'https://finance-tracker-api.tornet-vas.workers.dev/api';
+const API_KEY  = 'FT-Savio2026';
+
 // ── STATE ──────────────────────────────────────────────────────────────────────
 const DEFAULT_CATS = ['Housing','Food','Transport','Entertainment','Health','Utilities','Education','Other'];
-let state = {
-  currency: 'USD',
-  currentMonth: '',
-  months: {}
-};
+let currentMonth = '';
+let monthData = null;
+let saveTimer = null;
 
 function emptyMonth() {
   return { income: [], fixed: [], variable: [], categories: [...DEFAULT_CATS] };
 }
-
-function load() {
-  const saved = localStorage.getItem('finance_tracker_v2');
-  if (saved) state = JSON.parse(saved);
-  if (!state.currentMonth) state.currentMonth = currentMonthKey();
-  if (!state.months[state.currentMonth]) state.months[state.currentMonth] = emptyMonth();
-  if (!state.currency) state.currency = 'USD';
-}
-
-function save() { localStorage.setItem('finance_tracker_v2', JSON.stringify(state)); }
 
 function currentMonthKey() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
 }
 
-function getMonth(key) {
-  if (!state.months[key]) state.months[key] = emptyMonth();
-  return state.months[key];
+// ── SYNC STATUS ────────────────────────────────────────────────────────────────
+function setSyncStatus(state) {
+  const dot = document.getElementById('syncDot');
+  const lbl = document.getElementById('syncLabel');
+  dot.className = 'sync-dot ' + state;
+  lbl.textContent = state === 'ok' ? 'synced' : state === 'saving' ? 'saving…' : 'offline';
 }
 
-function cur() { return getMonth(state.currentMonth); }
+// ── API ────────────────────────────────────────────────────────────────────────
+async function apiGet(month) {
+  const r = await fetch(`${API_BASE}/${month}`, {
+    headers: { 'Authorization': `Bearer ${API_KEY}` }
+  });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
 
-// ── CURRENCY (IQD only) ────────────────────────────────────────────────────────
-function fmt(n) {
-  return 'IQD ' + Number(n||0).toLocaleString();
+async function apiPut(month, data) {
+  const r = await fetch(`${API_BASE}/${month}`, {
+    method: 'PUT',
+    headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+// ── LOAD MONTH ─────────────────────────────────────────────────────────────────
+async function loadMonth(month) {
+  document.getElementById('loadingOverlay').style.display = 'flex';
+  try {
+    const data = await apiGet(month);
+    monthData = data || emptyMonth();
+    // Ensure categories array exists
+    if (!monthData.categories) monthData.categories = [...DEFAULT_CATS];
+    setSyncStatus('ok');
+  } catch(e) {
+    // Fallback to localStorage
+    const cached = localStorage.getItem('ft_' + month);
+    monthData = cached ? JSON.parse(cached) : emptyMonth();
+    setSyncStatus('err');
+  }
+  document.getElementById('loadingOverlay').style.display = 'none';
+  render();
+}
+
+// ── SAVE (debounced) ───────────────────────────────────────────────────────────
+function save() {
+  // Persist to localStorage immediately as backup
+  localStorage.setItem('ft_' + currentMonth, JSON.stringify(monthData));
+  // Debounce API save
+  setSyncStatus('saving');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try {
+      await apiPut(currentMonth, monthData);
+      setSyncStatus('ok');
+    } catch(e) {
+      setSyncStatus('err');
+    }
+  }, 800);
 }
 
 // ── MONTH NAV ──────────────────────────────────────────────────────────────────
 function buildMonthOptions() {
   const sel = document.getElementById('monthSelect');
   sel.innerHTML = '';
-  // Last 12 months + next month
   const now = new Date();
-  const months = [];
   for (let i = -1; i <= 11; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
     const label = d.toLocaleString('default', {month:'long', year:'numeric'});
-    months.push({key, label});
-  }
-  months.forEach(m => {
     const opt = document.createElement('option');
-    opt.value = m.key;
-    opt.textContent = m.label;
-    if (m.key === state.currentMonth) opt.selected = true;
+    opt.value = key; opt.textContent = label;
+    if (key === currentMonth) opt.selected = true;
     sel.appendChild(opt);
-  });
+  }
 }
 
-function switchMonth() {
-  state.currentMonth = document.getElementById('monthSelect').value;
-  if (!state.months[state.currentMonth]) state.months[state.currentMonth] = emptyMonth();
-  save(); render();
+async function switchMonth() {
+  currentMonth = document.getElementById('monthSelect').value;
+  await loadMonth(currentMonth);
 }
 
 // ── TAB SWITCHING ──────────────────────────────────────────────────────────────
-function switchTab(name) {
+function switchTab(name, btn) {
   document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
   document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
-  event.target.classList.add('active');
+  btn.classList.add('active');
   document.getElementById('tab-'+name).classList.add('active');
 }
 
@@ -390,7 +446,7 @@ function addIncome() {
   const type = document.getElementById('inc-type').value;
   const note = document.getElementById('inc-note').value.trim();
   if (!name || !amount) return alert('Name and amount required');
-  cur().income.push({ id: Date.now(), name, amount, type, note });
+  monthData.income.push({ id: Date.now(), name, amount, type, note });
   save(); render();
   document.getElementById('inc-name').value = '';
   document.getElementById('inc-amount').value = '';
@@ -398,7 +454,7 @@ function addIncome() {
 }
 
 function deleteIncome(id) {
-  cur().income = cur().income.filter(i => i.id !== id);
+  monthData.income = monthData.income.filter(i => i.id !== id);
   save(); render();
 }
 
@@ -409,7 +465,7 @@ function addFixed() {
   const cat = document.getElementById('fix-cat').value;
   const note = document.getElementById('fix-note').value.trim();
   if (!name || !amount) return alert('Name and amount required');
-  cur().fixed.push({ id: Date.now(), name, amount, cat, note });
+  monthData.fixed.push({ id: Date.now(), name, amount, cat, note });
   save(); render();
   document.getElementById('fix-name').value = '';
   document.getElementById('fix-amount').value = '';
@@ -417,7 +473,7 @@ function addFixed() {
 }
 
 function deleteFixed(id) {
-  cur().fixed = cur().fixed.filter(i => i.id !== id);
+  monthData.fixed = monthData.fixed.filter(i => i.id !== id);
   save(); render();
 }
 
@@ -429,7 +485,7 @@ function addVariable() {
   const date = document.getElementById('var-date').value;
   const note = document.getElementById('var-note').value.trim();
   if (!name || !amount) return alert('Description and amount required');
-  cur().variable.push({ id: Date.now(), name, amount, cat, date: date || new Date().toISOString().slice(0,10), note });
+  monthData.variable.push({ id: Date.now(), name, amount, cat, date: date || new Date().toISOString().slice(0,10), note });
   save(); render();
   document.getElementById('var-name').value = '';
   document.getElementById('var-amount').value = '';
@@ -437,7 +493,7 @@ function addVariable() {
 }
 
 function deleteVariable(id) {
-  cur().variable = cur().variable.filter(i => i.id !== id);
+  monthData.variable = monthData.variable.filter(i => i.id !== id);
   save(); render();
 }
 
@@ -445,23 +501,32 @@ function deleteVariable(id) {
 function addCategory() {
   const name = document.getElementById('new-cat').value.trim();
   if (!name) return;
-  if (cur().categories.includes(name)) return alert('Already exists');
-  cur().categories.push(name);
+  if (monthData.categories.includes(name)) return alert('Already exists');
+  monthData.categories.push(name);
   save(); render();
   document.getElementById('new-cat').value = '';
 }
 
 function deleteCategory(name) {
   if (DEFAULT_CATS.includes(name)) return alert('Cannot remove default categories');
-  cur().categories = cur().categories.filter(c => c !== name);
+  monthData.categories = monthData.categories.filter(c => c !== name);
   save(); render();
+}
+
+// ── FORMAT ─────────────────────────────────────────────────────────────────────
+function fmt(n) {
+  return 'IQD ' + Number(n||0).toLocaleString();
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
 // ── RENDER ─────────────────────────────────────────────────────────────────────
 let catChartInst = null, barChartInst = null;
 
 function render() {
-  const m = cur();
+  const m = monthData;
   const totalIncome = m.income.reduce((a,i) => a + i.amount, 0);
   const totalFixed = m.fixed.reduce((a,i) => a + i.amount, 0);
   const totalVar = m.variable.reduce((a,i) => a + i.amount, 0);
@@ -484,7 +549,7 @@ function render() {
   ['fix-cat','var-cat'].forEach(id => {
     const sel = document.getElementById(id);
     const val = sel.value;
-    sel.innerHTML = m.categories.map(c => `<option value="${c}">${c}</option>`).join('');
+    sel.innerHTML = m.categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
     if (val && m.categories.includes(val)) sel.value = val;
   });
 
@@ -512,7 +577,7 @@ function render() {
     fixTb.innerHTML = m.fixed.map(i => `
       <tr>
         <td><strong>${esc(i.name)}</strong></td>
-        <td><span class="cat-pill cat-${i.cat}">${esc(i.cat)}</span></td>
+        <td><span class="cat-pill cat-${esc(i.cat)}">${esc(i.cat)}</span></td>
         <td class="amount-expense">${fmt(i.amount)}</td>
         <td class="hide-mobile" style="color:var(--muted)">${esc(i.note||'')}</td>
         <td><button class="btn btn-danger" onclick="deleteFixed(${i.id})">✕</button></td>
@@ -529,7 +594,7 @@ function render() {
     varTb.innerHTML = sorted.map(i => `
       <tr>
         <td><strong>${esc(i.name)}</strong></td>
-        <td><span class="cat-pill cat-${i.cat}">${esc(i.cat)}</span></td>
+        <td><span class="cat-pill cat-${esc(i.cat)}">${esc(i.cat)}</span></td>
         <td class="amount-expense">${fmt(i.amount)}</td>
         <td class="hide-mobile" style="color:var(--muted)">${i.date}</td>
         <td class="hide-mobile" style="color:var(--muted)">${esc(i.note||'')}</td>
@@ -542,17 +607,15 @@ function render() {
   const catList = document.getElementById('catList');
   catList.innerHTML = m.categories.map(c => `
     <div class="cat-item">
-      <span class="cat-pill cat-${c}">${esc(c)}</span>
+      <span class="cat-pill cat-${esc(c)}">${esc(c)}</span>
       ${DEFAULT_CATS.includes(c) ? '' : `<button class="cat-remove" onclick="deleteCategory('${esc(c)}')">×</button>`}
     </div>
   `).join('');
 
-  // Charts
   renderCharts(m, totalIncome, totalFixed, totalVar);
 }
 
 function renderCharts(m, totalIncome, totalFixed, totalVar) {
-  // Donut: expenses by category
   const catTotals = {};
   [...m.fixed, ...m.variable].forEach(e => {
     catTotals[e.cat] = (catTotals[e.cat] || 0) + e.amount;
@@ -574,12 +637,11 @@ function renderCharts(m, totalIncome, totalFixed, totalVar) {
     }
   });
 
-  // Bar: income vs expenses
   if (barChartInst) barChartInst.destroy();
   barChartInst = new Chart(document.getElementById('barChart'), {
     type: 'bar',
     data: {
-      labels: ['Income','Fixed Expenses','Variable Expenses','Net Savings'],
+      labels: ['Income','Fixed Exp.','Variable Exp.','Net Savings'],
       datasets: [{
         data: [totalIncome, totalFixed, totalVar, totalIncome-(totalFixed+totalVar)],
         backgroundColor: ['#00d4aa','#ff4f6d','#ffc44d', totalIncome-(totalFixed+totalVar)>=0?'#22c55e':'#ff4f6d'],
@@ -597,14 +659,13 @@ function renderCharts(m, totalIncome, totalFixed, totalVar) {
   });
 }
 
-function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-
 // ── INIT ───────────────────────────────────────────────────────────────────────
-load();
-// Set today's date as default
-document.getElementById('var-date').value = new Date().toISOString().slice(0,10);
-buildMonthOptions();
-render();
+(async () => {
+  currentMonth = currentMonthKey();
+  document.getElementById('var-date').value = new Date().toISOString().slice(0,10);
+  buildMonthOptions();
+  await loadMonth(currentMonth);
+})();
 </script>
 </body>
 </html>
