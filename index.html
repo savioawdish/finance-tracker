@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Finance Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{
+    --bg:#0f1117;--card:#1a1d27;--card2:#22263a;--border:#2a2d3e;
+    --accent:#6c63ff;--accent2:#00d4aa;--red:#ff4f6d;--yellow:#ffc44d;
+    --text:#e2e8f0;--muted:#8892a4;--green:#22c55e;
+  }
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh}
+
+  /* NAV */
+  nav{background:var(--card);border-bottom:1px solid var(--border);padding:0 24px;display:flex;align-items:center;justify-content:space-between;height:56px;position:sticky;top:0;z-index:100}
+  .nav-brand{font-weight:700;font-size:17px;color:var(--accent)}
+  .nav-month{display:flex;align-items:center;gap:8px}
+  .nav-month select{background:var(--card2);border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:13px;cursor:pointer}
+  .iqd-badge{background:var(--card2);border:1px solid var(--border);border-radius:6px;padding:4px 10px;font-size:12px;color:var(--accent);font-weight:700}
+
+  /* LAYOUT */
+  .container{max-width:1200px;margin:0 auto;padding:24px 16px}
+
+  /* KPI CARDS */
+  .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:28px}
+  .kpi{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px 22px}
+  .kpi-label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+  .kpi-value{font-size:26px;font-weight:700}
+  .kpi-sub{font-size:12px;color:var(--muted);margin-top:4px}
+  .kpi.income .kpi-value{color:var(--accent2)}
+  .kpi.expense .kpi-value{color:var(--red)}
+  .kpi.net .kpi-value{color:var(--green)}
+  .kpi.rate .kpi-value{color:var(--yellow)}
+
+  /* CHARTS ROW */
+  .charts-row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:28px}
+  @media(max-width:700px){.charts-row{grid-template-columns:1fr}}
+  .chart-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px}
+  .chart-card h3{font-size:14px;font-weight:600;color:var(--muted);margin-bottom:16px;text-transform:uppercase;letter-spacing:.5px}
+  .chart-wrap{position:relative;height:220px}
+
+  /* TABS */
+  .tabs{display:flex;gap:4px;margin-bottom:20px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:4px;width:fit-content}
+  .tab{padding:8px 20px;border-radius:7px;cursor:pointer;font-size:14px;font-weight:500;color:var(--muted);border:none;background:none;transition:.2s}
+  .tab.active{background:var(--accent);color:#fff}
+
+  /* SECTION */
+  .section{display:none}
+  .section.active{display:block}
+  .section-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+  .section-header h2{font-size:16px;font-weight:600}
+
+  /* ADD FORM */
+  .add-form{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px;margin-bottom:20px}
+  .form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:12px}
+  .form-group{display:flex;flex-direction:column;gap:5px}
+  .form-group label{font-size:12px;color:var(--muted);font-weight:500}
+  .form-group input,.form-group select,.form-group textarea{
+    background:var(--card2);border:1px solid var(--border);color:var(--text);
+    padding:9px 12px;border-radius:8px;font-size:14px;outline:none;width:100%
+  }
+  .form-group input:focus,.form-group select:focus{border-color:var(--accent)}
+
+  /* BUTTONS */
+  .btn{padding:9px 18px;border-radius:8px;border:none;cursor:pointer;font-size:13px;font-weight:600;transition:.15s}
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-primary:hover{background:#574fd6}
+  .btn-danger{background:transparent;border:1px solid var(--red);color:var(--red);padding:5px 10px;font-size:12px;border-radius:6px}
+  .btn-danger:hover{background:var(--red);color:#fff}
+  .btn-sm{padding:5px 12px;font-size:12px}
+
+  /* TABLE */
+  .table-wrap{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+  table{width:100%;border-collapse:collapse}
+  thead{background:var(--card2)}
+  th{padding:12px 16px;text-align:left;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;font-weight:600}
+  td{padding:12px 16px;font-size:14px;border-top:1px solid var(--border)}
+  tr:hover td{background:rgba(108,99,255,.04)}
+  .amount-income{color:var(--accent2);font-weight:600}
+  .amount-expense{color:var(--red);font-weight:600}
+  .cat-pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;background:var(--card2);color:var(--muted)}
+  .empty{text-align:center;padding:40px;color:var(--muted);font-size:14px}
+
+  /* CATEGORY BADGES COLORS */
+  .cat-Housing{background:#1e3a5f;color:#60a5fa}
+  .cat-Food{background:#3b1f1f;color:#f87171}
+  .cat-Transport{background:#1f3b2a;color:#4ade80}
+  .cat-Entertainment{background:#3b2f1e;color:#fb923c}
+  .cat-Health{background:#2a1f3b;color:#c084fc}
+  .cat-Utilities{background:#1e2f3b;color:#38bdf8}
+  .cat-Education{background:#1f2d1f;color:#86efac}
+  .cat-Other{background:#2a2a2a;color:#94a3b8}
+
+  /* CURRENCY TOGGLE */
+  .currency-toggle{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
+  .currency-toggle select{background:var(--card2);border:1px solid var(--border);color:var(--text);padding:4px 8px;border-radius:6px;font-size:12px}
+
+  /* TOTAL ROW */
+  .total-row td{font-weight:700;border-top:2px solid var(--border);background:var(--card2)}
+
+  /* CATEGORY MANAGER */
+  .cat-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .cat-item{display:flex;align-items:center;gap:6px;background:var(--card2);border:1px solid var(--border);border-radius:20px;padding:4px 12px;font-size:13px}
+  .cat-remove{cursor:pointer;color:var(--red);font-size:16px;line-height:1;background:none;border:none}
+
+  /* MONTH BADGE */
+  .month-badge{background:var(--card2);border:1px solid var(--border);border-radius:6px;padding:3px 10px;font-size:12px;color:var(--muted)}
+
+  @media(max-width:600px){
+    .kpi-grid{grid-template-columns:1fr 1fr}
+    .kpi-value{font-size:20px}
+    .form-row{grid-template-columns:1fr}
+    th,td{padding:10px 12px}
+    .hide-mobile{display:none}
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <span class="nav-brand">💰 Finance Tracker</span>
+  <div class="nav-month">
+    <select id="monthSelect" onchange="switchMonth()"></select>
+    <span class="iqd-badge">IQD</span>
+  </div>
+</nav>
+
+<div class="container">
+
+  <!-- KPI CARDS -->
+  <div class="kpi-grid">
+    <div class="kpi income">
+      <div class="kpi-label">Total Income</div>
+      <div class="kpi-value" id="kpiIncome">$0</div>
+      <div class="kpi-sub" id="kpiIncomeSub">0 sources</div>
+    </div>
+    <div class="kpi expense">
+      <div class="kpi-label">Total Expenses</div>
+      <div class="kpi-value" id="kpiExpense">$0</div>
+      <div class="kpi-sub" id="kpiExpenseSub">0 items</div>
+    </div>
+    <div class="kpi net">
+      <div class="kpi-label">Net Savings</div>
+      <div class="kpi-value" id="kpiNet">$0</div>
+      <div class="kpi-sub" id="kpiNetSub">this month</div>
+    </div>
+    <div class="kpi rate">
+      <div class="kpi-label">Savings Rate</div>
+      <div class="kpi-value" id="kpiRate">0%</div>
+      <div class="kpi-sub">of income saved</div>
+    </div>
+  </div>
+
+  <!-- CHARTS -->
+  <div class="charts-row">
+    <div class="chart-card">
+      <h3>Expenses by Category</h3>
+      <div class="chart-wrap"><canvas id="catChart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Income vs Expenses</h3>
+      <div class="chart-wrap"><canvas id="barChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('income')">Income</button>
+    <button class="tab" onclick="switchTab('fixed')">Fixed Expenses</button>
+    <button class="tab" onclick="switchTab('variable')">Other Expenses</button>
+    <button class="tab" onclick="switchTab('categories')">Categories</button>
+  </div>
+
+  <!-- INCOME TAB -->
+  <div class="section active" id="tab-income">
+    <div class="add-form">
+      <div class="form-row">
+        <div class="form-group" style="flex:2">
+          <label>Source Name</label>
+          <input type="text" id="inc-name" placeholder="e.g. Salary, Freelance, Bonus">
+        </div>
+        <div class="form-group">
+          <label>Amount</label>
+          <input type="number" id="inc-amount" placeholder="0.00" min="0">
+        </div>
+        <div class="form-group">
+          <label>Type</label>
+          <select id="inc-type">
+            <option value="fixed">Fixed Monthly</option>
+            <option value="variable">One-time</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Notes (optional)</label>
+          <input type="text" id="inc-note" placeholder="e.g. after tax">
+        </div>
+        <div class="form-group" style="justify-content:flex-end;flex-direction:row;align-items:flex-end">
+          <button class="btn btn-primary" onclick="addIncome()">+ Add Income</button>
+        </div>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Source</th><th>Type</th><th>Amount</th><th class="hide-mobile">Notes</th><th></th></tr></thead>
+        <tbody id="incomeTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- FIXED EXPENSES TAB -->
+  <div class="section" id="tab-fixed">
+    <div class="add-form">
+      <div class="form-row">
+        <div class="form-group" style="flex:2">
+          <label>Expense Name</label>
+          <input type="text" id="fix-name" placeholder="e.g. Rent, Netflix, Gym">
+        </div>
+        <div class="form-group">
+          <label>Amount</label>
+          <input type="number" id="fix-amount" placeholder="0.00" min="0">
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <select id="fix-cat"></select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Notes (optional)</label>
+          <input type="text" id="fix-note" placeholder="e.g. due 1st of month">
+        </div>
+        <div class="form-group" style="justify-content:flex-end;flex-direction:row;align-items:flex-end">
+          <button class="btn btn-primary" onclick="addFixed()">+ Add Fixed Expense</button>
+        </div>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Name</th><th>Category</th><th>Amount</th><th class="hide-mobile">Notes</th><th></th></tr></thead>
+        <tbody id="fixedTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- VARIABLE EXPENSES TAB -->
+  <div class="section" id="tab-variable">
+    <div class="add-form">
+      <div class="form-row">
+        <div class="form-group" style="flex:2">
+          <label>Description</label>
+          <input type="text" id="var-name" placeholder="e.g. Groceries, Uber, Doctor">
+        </div>
+        <div class="form-group">
+          <label>Amount</label>
+          <input type="number" id="var-amount" placeholder="0.00" min="0">
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <select id="var-cat"></select>
+        </div>
+        <div class="form-group">
+          <label>Date</label>
+          <input type="date" id="var-date">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Notes (optional)</label>
+          <input type="text" id="var-note" placeholder="">
+        </div>
+        <div class="form-group" style="justify-content:flex-end;flex-direction:row;align-items:flex-end">
+          <button class="btn btn-primary" onclick="addVariable()">+ Add Expense</button>
+        </div>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Description</th><th>Category</th><th>Amount</th><th class="hide-mobile">Date</th><th class="hide-mobile">Notes</th><th></th></tr></thead>
+        <tbody id="variableTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- CATEGORIES TAB -->
+  <div class="section" id="tab-categories">
+    <div class="add-form">
+      <div class="form-row">
+        <div class="form-group">
+          <label>New Category Name</label>
+          <input type="text" id="new-cat" placeholder="e.g. Investments, Travel">
+        </div>
+        <div class="form-group" style="justify-content:flex-end;flex-direction:row;align-items:flex-end">
+          <button class="btn btn-primary" onclick="addCategory()">+ Add Category</button>
+        </div>
+      </div>
+    </div>
+    <div class="table-wrap" style="padding:20px">
+      <div style="font-size:13px;color:var(--muted);margin-bottom:12px">Default categories cannot be removed. Custom ones can be deleted if unused.</div>
+      <div class="cat-list" id="catList"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── STATE ──────────────────────────────────────────────────────────────────────
+const DEFAULT_CATS = ['Housing','Food','Transport','Entertainment','Health','Utilities','Education','Other'];
+let state = {
+  currency: 'USD',
+  currentMonth: '',
+  months: {}
+};
+
+function emptyMonth() {
+  return { income: [], fixed: [], variable: [], categories: [...DEFAULT_CATS] };
+}
+
+function load() {
+  const saved = localStorage.getItem('finance_tracker_v2');
+  if (saved) state = JSON.parse(saved);
+  if (!state.currentMonth) state.currentMonth = currentMonthKey();
+  if (!state.months[state.currentMonth]) state.months[state.currentMonth] = emptyMonth();
+  if (!state.currency) state.currency = 'USD';
+}
+
+function save() { localStorage.setItem('finance_tracker_v2', JSON.stringify(state)); }
+
+function currentMonthKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+}
+
+function getMonth(key) {
+  if (!state.months[key]) state.months[key] = emptyMonth();
+  return state.months[key];
+}
+
+function cur() { return getMonth(state.currentMonth); }
+
+// ── CURRENCY (IQD only) ────────────────────────────────────────────────────────
+function fmt(n) {
+  return 'IQD ' + Number(n||0).toLocaleString();
+}
+
+// ── MONTH NAV ──────────────────────────────────────────────────────────────────
+function buildMonthOptions() {
+  const sel = document.getElementById('monthSelect');
+  sel.innerHTML = '';
+  // Last 12 months + next month
+  const now = new Date();
+  const months = [];
+  for (let i = -1; i <= 11; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const label = d.toLocaleString('default', {month:'long', year:'numeric'});
+    months.push({key, label});
+  }
+  months.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m.key;
+    opt.textContent = m.label;
+    if (m.key === state.currentMonth) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+function switchMonth() {
+  state.currentMonth = document.getElementById('monthSelect').value;
+  if (!state.months[state.currentMonth]) state.months[state.currentMonth] = emptyMonth();
+  save(); render();
+}
+
+// ── TAB SWITCHING ──────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-'+name).classList.add('active');
+}
+
+// ── INCOME ─────────────────────────────────────────────────────────────────────
+function addIncome() {
+  const name = document.getElementById('inc-name').value.trim();
+  const amount = parseFloat(document.getElementById('inc-amount').value);
+  const type = document.getElementById('inc-type').value;
+  const note = document.getElementById('inc-note').value.trim();
+  if (!name || !amount) return alert('Name and amount required');
+  cur().income.push({ id: Date.now(), name, amount, type, note });
+  save(); render();
+  document.getElementById('inc-name').value = '';
+  document.getElementById('inc-amount').value = '';
+  document.getElementById('inc-note').value = '';
+}
+
+function deleteIncome(id) {
+  cur().income = cur().income.filter(i => i.id !== id);
+  save(); render();
+}
+
+// ── FIXED EXPENSES ─────────────────────────────────────────────────────────────
+function addFixed() {
+  const name = document.getElementById('fix-name').value.trim();
+  const amount = parseFloat(document.getElementById('fix-amount').value);
+  const cat = document.getElementById('fix-cat').value;
+  const note = document.getElementById('fix-note').value.trim();
+  if (!name || !amount) return alert('Name and amount required');
+  cur().fixed.push({ id: Date.now(), name, amount, cat, note });
+  save(); render();
+  document.getElementById('fix-name').value = '';
+  document.getElementById('fix-amount').value = '';
+  document.getElementById('fix-note').value = '';
+}
+
+function deleteFixed(id) {
+  cur().fixed = cur().fixed.filter(i => i.id !== id);
+  save(); render();
+}
+
+// ── VARIABLE EXPENSES ──────────────────────────────────────────────────────────
+function addVariable() {
+  const name = document.getElementById('var-name').value.trim();
+  const amount = parseFloat(document.getElementById('var-amount').value);
+  const cat = document.getElementById('var-cat').value;
+  const date = document.getElementById('var-date').value;
+  const note = document.getElementById('var-note').value.trim();
+  if (!name || !amount) return alert('Description and amount required');
+  cur().variable.push({ id: Date.now(), name, amount, cat, date: date || new Date().toISOString().slice(0,10), note });
+  save(); render();
+  document.getElementById('var-name').value = '';
+  document.getElementById('var-amount').value = '';
+  document.getElementById('var-note').value = '';
+}
+
+function deleteVariable(id) {
+  cur().variable = cur().variable.filter(i => i.id !== id);
+  save(); render();
+}
+
+// ── CATEGORIES ─────────────────────────────────────────────────────────────────
+function addCategory() {
+  const name = document.getElementById('new-cat').value.trim();
+  if (!name) return;
+  if (cur().categories.includes(name)) return alert('Already exists');
+  cur().categories.push(name);
+  save(); render();
+  document.getElementById('new-cat').value = '';
+}
+
+function deleteCategory(name) {
+  if (DEFAULT_CATS.includes(name)) return alert('Cannot remove default categories');
+  cur().categories = cur().categories.filter(c => c !== name);
+  save(); render();
+}
+
+// ── RENDER ─────────────────────────────────────────────────────────────────────
+let catChartInst = null, barChartInst = null;
+
+function render() {
+  const m = cur();
+  const totalIncome = m.income.reduce((a,i) => a + i.amount, 0);
+  const totalFixed = m.fixed.reduce((a,i) => a + i.amount, 0);
+  const totalVar = m.variable.reduce((a,i) => a + i.amount, 0);
+  const totalExpense = totalFixed + totalVar;
+  const net = totalIncome - totalExpense;
+  const rate = totalIncome > 0 ? (net/totalIncome*100) : 0;
+
+  // KPI
+  document.getElementById('kpiIncome').textContent = fmt(totalIncome);
+  document.getElementById('kpiIncomeSub').textContent = m.income.length + ' source' + (m.income.length!==1?'s':'');
+  document.getElementById('kpiExpense').textContent = fmt(totalExpense);
+  document.getElementById('kpiExpenseSub').textContent = (m.fixed.length+m.variable.length) + ' items';
+  const netEl = document.getElementById('kpiNet');
+  netEl.textContent = fmt(net);
+  netEl.style.color = net >= 0 ? 'var(--green)' : 'var(--red)';
+  document.getElementById('kpiRate').textContent = rate.toFixed(1) + '%';
+  document.getElementById('kpiRate').style.color = rate >= 20 ? 'var(--green)' : rate >= 0 ? 'var(--yellow)' : 'var(--red)';
+
+  // Category selects
+  ['fix-cat','var-cat'].forEach(id => {
+    const sel = document.getElementById(id);
+    const val = sel.value;
+    sel.innerHTML = m.categories.map(c => `<option value="${c}">${c}</option>`).join('');
+    if (val && m.categories.includes(val)) sel.value = val;
+  });
+
+  // Income table
+  const incTb = document.getElementById('incomeTable');
+  if (!m.income.length) {
+    incTb.innerHTML = `<tr><td colspan="5" class="empty">No income added yet</td></tr>`;
+  } else {
+    incTb.innerHTML = m.income.map(i => `
+      <tr>
+        <td><strong>${esc(i.name)}</strong></td>
+        <td><span class="cat-pill">${i.type==='fixed'?'Fixed Monthly':'One-time'}</span></td>
+        <td class="amount-income">${fmt(i.amount)}</td>
+        <td class="hide-mobile" style="color:var(--muted)">${esc(i.note||'')}</td>
+        <td><button class="btn btn-danger" onclick="deleteIncome(${i.id})">✕</button></td>
+      </tr>
+    `).join('') + `<tr class="total-row"><td colspan="2"><strong>Total Income</strong></td><td class="amount-income">${fmt(totalIncome)}</td><td class="hide-mobile"></td><td></td></tr>`;
+  }
+
+  // Fixed table
+  const fixTb = document.getElementById('fixedTable');
+  if (!m.fixed.length) {
+    fixTb.innerHTML = `<tr><td colspan="5" class="empty">No fixed expenses added yet</td></tr>`;
+  } else {
+    fixTb.innerHTML = m.fixed.map(i => `
+      <tr>
+        <td><strong>${esc(i.name)}</strong></td>
+        <td><span class="cat-pill cat-${i.cat}">${esc(i.cat)}</span></td>
+        <td class="amount-expense">${fmt(i.amount)}</td>
+        <td class="hide-mobile" style="color:var(--muted)">${esc(i.note||'')}</td>
+        <td><button class="btn btn-danger" onclick="deleteFixed(${i.id})">✕</button></td>
+      </tr>
+    `).join('') + `<tr class="total-row"><td colspan="2"><strong>Total Fixed</strong></td><td class="amount-expense">${fmt(totalFixed)}</td><td class="hide-mobile"></td><td></td></tr>`;
+  }
+
+  // Variable table
+  const varTb = document.getElementById('variableTable');
+  if (!m.variable.length) {
+    varTb.innerHTML = `<tr><td colspan="6" class="empty">No expenses added yet</td></tr>`;
+  } else {
+    const sorted = [...m.variable].sort((a,b) => b.date.localeCompare(a.date));
+    varTb.innerHTML = sorted.map(i => `
+      <tr>
+        <td><strong>${esc(i.name)}</strong></td>
+        <td><span class="cat-pill cat-${i.cat}">${esc(i.cat)}</span></td>
+        <td class="amount-expense">${fmt(i.amount)}</td>
+        <td class="hide-mobile" style="color:var(--muted)">${i.date}</td>
+        <td class="hide-mobile" style="color:var(--muted)">${esc(i.note||'')}</td>
+        <td><button class="btn btn-danger" onclick="deleteVariable(${i.id})">✕</button></td>
+      </tr>
+    `).join('') + `<tr class="total-row"><td colspan="2"><strong>Total Variable</strong></td><td class="amount-expense">${fmt(totalVar)}</td><td class="hide-mobile"></td><td class="hide-mobile"></td><td></td></tr>`;
+  }
+
+  // Category list
+  const catList = document.getElementById('catList');
+  catList.innerHTML = m.categories.map(c => `
+    <div class="cat-item">
+      <span class="cat-pill cat-${c}">${esc(c)}</span>
+      ${DEFAULT_CATS.includes(c) ? '' : `<button class="cat-remove" onclick="deleteCategory('${esc(c)}')">×</button>`}
+    </div>
+  `).join('');
+
+  // Charts
+  renderCharts(m, totalIncome, totalFixed, totalVar);
+}
+
+function renderCharts(m, totalIncome, totalFixed, totalVar) {
+  // Donut: expenses by category
+  const catTotals = {};
+  [...m.fixed, ...m.variable].forEach(e => {
+    catTotals[e.cat] = (catTotals[e.cat] || 0) + e.amount;
+  });
+  const catLabels = Object.keys(catTotals);
+  const catData = Object.values(catTotals);
+  const palette = ['#6c63ff','#00d4aa','#ff4f6d','#ffc44d','#38bdf8','#c084fc','#4ade80','#fb923c','#f87171','#60a5fa'];
+
+  if (catChartInst) catChartInst.destroy();
+  catChartInst = new Chart(document.getElementById('catChart'), {
+    type: 'doughnut',
+    data: {
+      labels: catLabels.length ? catLabels : ['No data'],
+      datasets: [{ data: catData.length ? catData : [1], backgroundColor: catLabels.length ? palette.slice(0,catLabels.length) : ['#2a2d3e'], borderWidth: 0 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position:'right', labels:{ color:'#8892a4', boxWidth:12, padding:10, font:{size:11} } } }
+    }
+  });
+
+  // Bar: income vs expenses
+  if (barChartInst) barChartInst.destroy();
+  barChartInst = new Chart(document.getElementById('barChart'), {
+    type: 'bar',
+    data: {
+      labels: ['Income','Fixed Expenses','Variable Expenses','Net Savings'],
+      datasets: [{
+        data: [totalIncome, totalFixed, totalVar, totalIncome-(totalFixed+totalVar)],
+        backgroundColor: ['#00d4aa','#ff4f6d','#ffc44d', totalIncome-(totalFixed+totalVar)>=0?'#22c55e':'#ff4f6d'],
+        borderRadius: 6, borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks:{ color:'#8892a4', font:{size:11} }, grid:{color:'#2a2d3e'} },
+        y: { ticks:{ color:'#8892a4', font:{size:11}, callback: v => fmt(v) }, grid:{color:'#2a2d3e'} }
+      }
+    }
+  });
+}
+
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// ── INIT ───────────────────────────────────────────────────────────────────────
+load();
+// Set today's date as default
+document.getElementById('var-date').value = new Date().toISOString().slice(0,10);
+buildMonthOptions();
+render();
+</script>
+</body>
+</html>
